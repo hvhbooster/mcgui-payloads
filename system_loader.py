@@ -142,6 +142,8 @@ EXPECTED_HASHES = {
         "2F3FC9D55CB2EB2249B29B752369B0D5644D926CD60CCBFD72AAC0038E9CF881",
     },
     "systemloader.offline.dll": {"CFDE6860B07A61FA2B44FC3CC2037A0F85F49FBD1094A23A301C782C6BC26268"},
+    "SysMap.dll": {"7700C6255D714F6EB9D9EFC056D2318346FE48B6AB504DE48CCECD81F35F5965"},
+    "CleanerCore.dll": {"28B572EB133E478FFACDD7004A5EB33669781B069A71441EE05B1239808D3277"},
 }
 
 RELEASE_URL = os.environ.get(
@@ -401,12 +403,7 @@ class SysMap:
     def ensure(self, logger=log) -> None:
         if self.dll is not None:
             return
-        ensure_session_dir()
-        beside = BASE_DIR / "SysMap.dll"
-        target = beside if beside.is_file() else SESSION_DIR / "SysMap.dll"
-        if not target.is_file():
-            if not extract_from_package("SysMap.dll", target):
-                raise FileNotFoundError("SysMap.dll not found")
+        target = resolve_payload("SysMap.dll", logger)
         self.dll = ctypes.CDLL(str(target))
         self.dll.SysMap_Inject.argtypes = [ctypes.c_int, wt.LPCWSTR, POINTER(c_uint64)]
         self.dll.SysMap_Inject.restype = c_uint32
@@ -542,13 +539,7 @@ def unload_client(injection: Injection, logger=log) -> None:
 
 
 def run_cleaner(logger=log) -> None:
-    ensure_session_dir()
-    target = BASE_DIR / "CleanerCore.dll"
-    if not target.is_file():
-        target = SESSION_DIR / "CleanerCore.dll"
-    if not target.is_file():
-        if not extract_from_package("CleanerCore.dll", target):
-            raise FileNotFoundError("CleanerCore.dll not found")
+    target = resolve_payload("CleanerCore.dll", logger)
     lib = ctypes.CDLL(str(target))
     lib.Cleaner_Run.restype = None
     lib.Cleaner_Run()
