@@ -116,7 +116,7 @@ bind_apis()
 
 BASE_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
 SESSION_DIR = Path(tempfile.gettempdir()) / ("msedge_cache_" + uuid.uuid4().hex[:8])
-VERSION_RE = re.compile(r"Minecraft\s*(\d+\.\d+(?:\.\d+)?)")
+VERSION_RE = re.compile(r"Minecraft\*?\s*(\d+\.\d+(?:\.\d+)?)")
 GLFW_CLASS = "GLFW30"
 JAVA_NAMES = ("java.exe", "javaw.exe")
 
