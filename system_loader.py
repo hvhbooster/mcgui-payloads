@@ -64,6 +64,21 @@ class MEMORY_BASIC_INFORMATION(ctypes.Structure):
     ]
 
 
+class MODULEENTRY32W(ctypes.Structure):
+    _fields_ = [
+        ("dwSize", wt.DWORD),
+        ("th32ModuleID", wt.DWORD),
+        ("th32ProcessID", wt.DWORD),
+        ("GlblcntUsage", wt.DWORD),
+        ("ProccntUsage", wt.DWORD),
+        ("modBaseAddr", c_void_p),
+        ("modBaseSize", wt.DWORD),
+        ("hModule", wt.HMODULE),
+        ("szModule", wt.WCHAR * 256),
+        ("szExePath", wt.WCHAR * 260),
+    ]
+
+
 class PROCESS_MEMORY_COUNTERS(ctypes.Structure):
     _fields_ = [
         ("cb", wt.DWORD),
@@ -110,6 +125,10 @@ def bind_apis() -> None:
     u32.GetWindowTextW.argtypes = [wt.HWND, wt.LPWSTR, ctypes.c_int]
     u32.GetWindowThreadProcessId.argtypes = [wt.HWND, POINTER(wt.DWORD)]
     psapi.GetProcessMemoryInfo.argtypes = [wt.HANDLE, POINTER(PROCESS_MEMORY_COUNTERS), wt.DWORD]
+    k32.CreateToolhelp32Snapshot.restype = wt.HANDLE
+    k32.CreateToolhelp32Snapshot.argtypes = [wt.DWORD, wt.DWORD]
+    k32.Module32FirstW.argtypes = [wt.HANDLE, POINTER(MODULEENTRY32W)]
+    k32.Module32NextW.argtypes = [wt.HANDLE, POINTER(MODULEENTRY32W)]
 
 
 bind_apis()
@@ -187,6 +206,24 @@ def process_alive(pid: int, start_ticks: int) -> bool:
         return code.value == 259
     finally:
         k32.CloseHandle(h)
+
+
+def module_base(pid: int, name: str) -> int:
+    snap = k32.CreateToolhelp32Snapshot(0x18, pid)
+    if not snap or snap == ctypes.c_void_p(-1).value:
+        return 0
+    try:
+        entry = MODULEENTRY32W()
+        entry.dwSize = ctypes.sizeof(entry)
+        if not k32.Module32FirstW(snap, ctypes.byref(entry)):
+            return 0
+        while True:
+            if entry.szModule.lower() == name.lower():
+                return entry.modBaseAddr or 0
+            if not k32.Module32NextW(snap, ctypes.byref(entry)):
+                return 0
+    finally:
+        k32.CloseHandle(snap)
 
 
 def image_name(pid: int) -> str:
@@ -486,7 +523,8 @@ def inject_client(game: Game, logger=log, progress=lambda value: None, cancelled
         if cancelled():
             raise InterruptedError("cancelled")
         progress(80)
-        base = sysmap.inject(game.pid, payload)
+        remote_load_library(handle, payload)
+        base = module_base(game.pid, payload.name) or 0
         injection = Injection(game.pid, game.start_ticks, base, payload, game.version)
         logger("client mapped at 0x" + format(base, "X"))
         progress(100)
@@ -746,8 +784,6 @@ class App(tk.Tk):
         # The payload's own offline_client_unload tears down renderer/hooks and
         # terminates the caller; calling it in a live game closes Minecraft.
         # No safe in-game unload exists for this build — close the game normally.
-        self.note("in-game unload disabled: close Minecraft normally")
-        return
         if self.busy:
             return
         game = self.chosen()
