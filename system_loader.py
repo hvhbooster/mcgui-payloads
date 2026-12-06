@@ -746,6 +746,11 @@ class App(tk.Tk):
         self._show_selection()
 
     def start_cleanup(self):
+        # The payload's own offline_client_unload tears down renderer/hooks and
+        # terminates the caller; calling it in a live game closes Minecraft.
+        # No safe in-game unload exists for this build — close the game normally.
+        self.note("in-game unload disabled: close Minecraft normally")
+        return
         if self.busy:
             return
         game = self.chosen()
