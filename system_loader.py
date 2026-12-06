@@ -519,8 +519,14 @@ def unload_client(injection: Injection, logger=log) -> None:
     try:
         ensure_running(handle)
         logger("calling offline_client_unload (up to 65s)")
-        status, code = sysmap.call_export(injection.pid, injection.base, injection.path,
-                                          "offline_client_unload", injection.pid)
+        for attempt in range(6):
+            status, code = sysmap.call_export(injection.pid, injection.base, injection.path,
+                                              "offline_client_unload", injection.pid)
+            if code in (21, 1460) and attempt < 5:
+                logger("client shutdown not ready (" + str(code) + "), retrying in 2s")
+                time.sleep(2)
+                continue
+            break
         if status == sysmap.OK and code != 0:
             raise OSError(code, "native shutdown returned " + str(code))
         if status not in (sysmap.OK, sysmap.TIMEOUT):
