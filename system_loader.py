@@ -174,13 +174,18 @@ def process_start_ticks(pid: int) -> int | None:
 
 
 def process_alive(pid: int, start_ticks: int) -> bool:
+    # WaitForSingleObject needs SYNCHRONIZE, which QUERY_LIMITED_INFORMATION
+    # does not grant. GetExitCodeProcess works with the restricted handle.
+    if process_start_ticks(pid) != start_ticks:
+        return False
     h = k32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
     if not h:
         return False
     try:
-        if k32.WaitForSingleObject(h, 0) != WAIT_TIMEOUT:
+        code = wt.DWORD()
+        if not k32.GetExitCodeProcess(h, byref(code)):
             return False
-        return process_start_ticks(pid) == start_ticks
+        return code.value == 259
     finally:
         k32.CloseHandle(h)
 
