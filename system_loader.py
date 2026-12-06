@@ -533,13 +533,10 @@ def unload_client(injection: Injection, logger=log) -> None:
             raise OSError(status, sysmap.describe(status, "unload"))
         logger("client shutdown reported")
         ensure_running(handle)
-        if not k32.VirtualFreeEx(handle, c_void_p(injection.base), 0, MEM_RELEASE):
-            raise OSError(ctypes.get_last_error(), "client region was not released")
-        info = MEMORY_BASIC_INFORMATION()
-        result = k32.VirtualQueryEx(handle, c_void_p(injection.base), byref(info), ctypes.sizeof(info))
-        if result and info.State != MEM_FREE:
-            raise RuntimeError("region released only partially")
-        logger("region 0x" + format(injection.base, "X") + " released")
+        # Soft unload: the client's own export stops its render/worker threads and
+        # restores hooks. The mapped region stays in the process until Minecraft
+        # exits. Freeing it here while the game still references it crashes the game.
+        logger("client stopped, memory 0x" + format(injection.base, "X") + " retained until game exit")
     finally:
         k32.CloseHandle(handle)
 
